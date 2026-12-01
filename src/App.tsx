@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './lib/supabase';
-import type { Household } from './lib/supabase';
-import { useTheme } from './lib/theme';
-import { AuthScreen } from './components/AuthScreen';
-import { UpgradeModal } from './components/UpgradeModal';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import type { Household, HouseholdRole } from './lib/supabase';
 import { TodayTab } from './components/TodayTab';
 import { MarketTab } from './components/MarketTab';
 import { PantryTab } from './components/PantryTab';
 import { ChoresBudgetTab } from './components/ChoresBudgetTab';
+import { AuthScreen } from './components/AuthScreen';
+import { ProModal } from './components/ProModal';
 import {
   CalendarCheck,
   ShoppingCart,
@@ -16,127 +15,225 @@ import {
   Wallet,
   Crown,
   LogOut,
-  Sparkles,
   Sun,
   Moon,
 } from 'lucide-react';
 
 type TabKey = 'today' | 'market' | 'pantry' | 'chores';
+type ThemeMode = 'dark' | 'light';
 
 export function App() {
-  const { theme, toggleTheme } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [household, setHousehold] = useState<Household | null>(null);
+  const [userRole, setUserRole] = useState<HouseholdRole>('owner');
+  const [staffRecordId, setStaffRecordId] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState<string | null>(null);
+  const [dataLoading, setDataLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
-  const [showUpgrade, setShowUpgrade] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [showProModal, setShowProModal] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('hw_theme');
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('hw_theme', theme);
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+
+    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+      setSession(currentSession);
+      setAuthLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   const loadHousehold = useCallback(async (currentSession: Session) => {
     const userId = currentSession.user.id;
-    const metaLocation = (
-      currentSession.user.user_metadata?.household_name as string | undefined
-    )?.trim();
+    const userEmail = (currentSession.user.email || '').trim().toLowerCase();
 
+    setDataLoading(true);
     try {
-      const { data: member } = await supabase
+      const { data: memberships, error: memError } = await supabase
         .from('household_members')
-        .select('household_id')
-        .eq('user_id', userId)
-        .limit(1)
-        .maybeSingle();
+        .select('household_id, role')
+        .eq('user_id', userId);
 
-      if (member?.household_id) {
-        const { data: hh } = await supabase
+      if (memError) {
+        console.error('Error cargando membresía:', memError);
+      }
+
+      let chosenMembership = memberships?.[0] as
+        | { household_id: string; role: HouseholdRole }
+        | undefined;
+
+      if (memberships && memberships.length > 1) {
+        const nonOwner = memberships.find(
+          (m) => (m as { role: HouseholdRole }).role !== 'owner'
+        );
+        if (nonOwner) {
+          chosenMembership = nonOwner as { household_id: string; role: HouseholdRole };
+        }
+      }
+
+      if (!chosenMembership) {
+        const { data: owned } = await supabase
           .from('households')
           .select('*')
-          .eq('id', member.household_id)
+          .limit(1)
           .maybeSingle();
 
-        if (hh) {
-          let resolvedHh = hh as Household;
-          if (
-            metaLocation &&
-            (!resolvedHh.name || resolvedHh.name.trim().toLowerCase() === 'mi hogar')
-          ) {
-            const { data: updatedHh } = await supabase
-              .from('households')
-              .update({ name: metaLocation })
-              .eq('id', resolvedHh.id)
-              .select()
-              .maybeSingle();
-            if (updatedHh) resolvedHh = updatedHh as Household;
-          }
-          setHousehold(resolvedHh);
+        if (owned) {
+          setHousehold(owned as Household);
+          setUserRole('owner');
         } else {
           setHousehold(null);
+          setUserRole('owner');
         }
-      } else {
-        setHousehold(null);
+        setStaffRecordId(null);
+        setCurrentUserName(currentSession.user.email || null);
+        return;
       }
+
+      const resolvedRole: HouseholdRole = chosenMembership.role || 'owner';
+      setUserRole(resolvedRole);
+
+      const [{ data: hData }, { data: staffRow }] = await Promise.all([
+        supabase
+          .from('households')
+          .select('*')
+          .eq('id', chosenMembership.household_id)
+          .single(),
+        supabase
+          .from('household_staff')
+          .select('id, full_name, email')
+          .eq('household_id', chosenMembership.household_id)
+          .or(
+            userEmail
+              ? `user_id.eq.${userId},email.ilike.${userEmail}`
+              : `user_id.eq.${userId}`
+          )
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      setHousehold((hData as Household) || null);
+      setStaffRecordId((staffRow as { id?: string } | null)?.id || null);
+
+      const staffFullName = (staffRow as { full_name?: string } | null)?.full_name?.trim();
+      const metaName =
+        typeof currentSession.user.user_metadata?.full_name === 'string'
+          ? currentSession.user.user_metadata.full_name.trim()
+          : '';
+
+      setCurrentUserName(staffFullName || metaName || currentSession.user.email || null);
     } finally {
-      setLoading(false);
+      setDataLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let mounted = true;
+    if (session?.user) {
+      loadHousehold(session);
+    } else {
+      setHousehold(null);
+      setUserRole('owner');
+      setStaffRecordId(null);
+      setCurrentUserName(null);
+    }
+  }, [session, loadHousehold]);
 
-    supabase.auth
-      .getSession()
-      .then(({ data: { session: currentSession } }) => {
-        if (!mounted) return;
-        setSession(currentSession);
-        if (currentSession?.user) {
-          loadHousehold(currentSession);
-        } else {
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) setLoading(false);
-      });
+  useEffect(() => {
+    if (userRole === 'staff' && activeTab === 'chores') {
+      setActiveTab('today');
+    }
+  }, [userRole, activeTab]);
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-      if (newSession?.user) {
-        setLoading(true);
-        loadHousehold(newSession);
-      } else {
-        setHousehold(null);
-        setLoading(false);
-      }
-    });
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+    setHousehold(null);
+    setStaffRecordId(null);
+    setCurrentUserName(null);
+    setActiveTab('today');
+  };
 
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
-  }, [loadHousehold]);
-
-  if (loading) {
+  if (!isSupabaseConfigured) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 flex flex-col items-center justify-center gap-3">
-        <div className="w-10 h-10 rounded-2xl border-2 border-emerald-500/30 border-t-emerald-500 animate-spin" />
-        <span className="text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-          Sincronizando tu hogar...
-        </span>
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-5">
+        <div className="max-w-md w-full bg-slate-900 border border-amber-500/40 rounded-3xl p-6 space-y-3">
+          <h1 className="text-lg font-bold text-amber-300">Configuración pendiente de Supabase</h1>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Crea el archivo <code className="text-emerald-300">.env</code> en la raíz del proyecto
+            con tus credenciales reales de Supabase:
+          </p>
+          <pre className="bg-slate-950 border border-slate-800 rounded-2xl p-3 text-[11px] text-emerald-300 overflow-x-auto">
+{`VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
+VITE_SUPABASE_ANON_KEY=tu_anon_key`}
+          </pre>
+        </div>
       </div>
     );
   }
 
-  if (!session) return <AuthScreen />;
+  if (authLoading || (session && dataLoading && !household)) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center gap-3 transition-colors">
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-black text-slate-950 shadow-lg shadow-emerald-500/20">
+          HW
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 tracking-wide animate-pulse">
+          Cargando HomeWork...
+        </p>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AuthScreen onSuccess={() => {}} />;
+  }
 
   if (!household) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 flex flex-col items-center justify-center p-6 text-center gap-4 max-w-md mx-auto">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-3 shadow-xl">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-5">
+        <div className="max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center space-y-4 shadow-xl">
           <p className="text-sm font-semibold">No se encontró un hogar asociado a tu cuenta.</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Verifica que el trigger de creación automática de hogar esté activo en Supabase.
-          </p>
           <button
-            onClick={() => supabase.auth.signOut()}
-            className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl text-xs font-semibold transition"
+            type="button"
+            onClick={handleSignOut}
+            className="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold transition"
           >
             Cerrar sesión
           </button>
@@ -145,34 +242,51 @@ export function App() {
     );
   }
 
-  const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    { key: 'today', label: 'Hoy', icon: <CalendarCheck className="w-5 h-5" /> },
-    { key: 'market', label: 'Mercado', icon: <ShoppingCart className="w-5 h-5" /> },
-    { key: 'pantry', label: 'Despensa', icon: <Package className="w-5 h-5" /> },
-    { key: 'chores', label: 'Oficios', icon: <Wallet className="w-5 h-5" /> },
-  ];
+  const isStaff = userRole === 'staff';
+  const isPro =
+    household.plan_tier === 'pro' &&
+    (!household.plan_expires_at || new Date(household.plan_expires_at) > new Date());
+
+  const roleLabel =
+    userRole === 'owner' ? 'ADMIN' : userRole === 'member' ? 'FAMILIAR' : 'PERSONAL';
+
+  const navItems: {
+    key: TabKey;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = isStaff
+    ? [
+        { key: 'today', label: 'Mis Oficios', icon: CalendarCheck },
+        { key: 'market', label: 'Mercado', icon: ShoppingCart },
+        { key: 'pantry', label: 'Despensa', icon: Package },
+      ]
+    : [
+        { key: 'today', label: 'Hoy', icon: CalendarCheck },
+        { key: 'market', label: 'Mercado', icon: ShoppingCart },
+        { key: 'pantry', label: 'Despensa', icon: Package },
+        { key: 'chores', label: 'Oficios', icon: Wallet },
+      ];
 
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-x-hidden transition-colors">
-      <div className="pointer-events-none fixed -top-32 left-1/2 -translate-x-1/2 w-[480px] h-72 rounded-full bg-emerald-500/10 blur-3xl" />
-      <div className="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 w-[420px] h-56 rounded-full bg-cyan-500/10 blur-3xl" />
-
-      <div className="relative z-10 max-w-md mx-auto min-h-screen flex flex-col pb-28">
-        <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 px-4 py-3.5 flex items-center justify-between">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col selection:bg-emerald-500/30 transition-colors">
+      <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 px-4 py-3 transition-colors">
+        <div className="max-w-md mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 p-[1px] shadow-md shadow-emerald-500/20 shrink-0">
-              <div
-                translate="no"
-                className="w-full h-full bg-white dark:bg-slate-950 rounded-[11px] flex items-center justify-center font-black text-xs text-emerald-600 dark:text-emerald-400"
-              >
-                HW
-              </div>
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-black text-slate-950 text-sm shrink-0 shadow-md shadow-emerald-500/20">
+              HW
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 block leading-none mb-0.5">
-                Hogar activo
-              </span>
-              <h1 className="font-bold text-base tracking-tight text-slate-900 dark:text-white truncate">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-bold">
+                  Hogar Activo · {roleLabel}
+                </span>
+                {currentUserName && (
+                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/90 px-2 py-0.5 rounded-full truncate max-w-[155px]">
+                    {currentUserName}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 {household.name}
               </h1>
             </div>
@@ -183,79 +297,98 @@ export function App() {
               type="button"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-amber-300 transition"
+              aria-label="Cambiar tema claro u oscuro"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-amber-500 dark:text-amber-300 transition"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {household.plan_tier === 'free' ? (
+            {!isStaff && (
               <button
-                onClick={() => setShowUpgrade(true)}
-                className="flex items-center gap-1 bg-amber-100 hover:bg-amber-200/80 dark:bg-amber-400/15 dark:hover:bg-amber-400/25 border border-amber-300 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-full text-xs font-bold active:scale-95 transition"
+                type="button"
+                onClick={() => setShowProModal(true)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition ${
+                  isPro
+                    ? 'bg-amber-400/15 text-amber-600 dark:text-amber-300 border border-amber-400/40'
+                    : 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 shadow-md shadow-amber-500/20'
+                }`}
               >
-                <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                Pro
+                <Crown className="w-3.5 h-3.5" />
+                {isPro ? 'Pro' : 'Activar Pro'}
               </button>
-            ) : (
-              <span className="inline-flex items-center gap-1 bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/35 px-2.5 py-1 rounded-full text-[11px] font-bold">
-                <Sparkles className="w-3 h-3" />
-                PRO
-              </span>
             )}
 
             <button
-              onClick={() => supabase.auth.signOut()}
-              title="Salir"
-              className="p-2 rounded-xl bg-slate-100 hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 transition"
+              type="button"
+              onClick={handleSignOut}
+              title="Cerrar sesión"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
-        </header>
+        </div>
+      </header>
 
-        <main className="flex-1 px-4 pt-4">
-          {activeTab === 'today' && (
-            <TodayTab household={household} onNavigateMarket={() => setActiveTab('market')} />
-          )}
-          {activeTab === 'market' && <MarketTab household={household} />}
-          {activeTab === 'pantry' && (
-            <PantryTab household={household} onUpgrade={() => setShowUpgrade(true)} />
-          )}
-          {activeTab === 'chores' && (
-            <ChoresBudgetTab
-              household={household}
-              onHouseholdUpdate={setHousehold}
-              onUpgrade={() => setShowUpgrade(true)}
-            />
-          )}
-        </main>
-
-        <nav className="fixed bottom-3 left-3 right-3 z-40 max-w-md mx-auto">
-          <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200 dark:border-slate-800/90 rounded-2xl shadow-xl shadow-slate-300/50 dark:shadow-black/70 grid grid-cols-4 p-1.5">
-            {navItems.map((item) => {
-              const active = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => setActiveTab(item.key)}
-                  className={`relative flex flex-col items-center justify-center gap-1 py-2 rounded-xl transition-all ${
-                    active
-                      ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 font-bold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  {item.icon}
-                  <span className="text-[11px] font-semibold tracking-tight">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-
-        {showUpgrade && (
-          <UpgradeModal household={household} onClose={() => setShowUpgrade(false)} />
+      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-4 pb-24">
+        {activeTab === 'today' && (
+          <TodayTab
+            household={household}
+            userRole={userRole}
+            staffRecordId={staffRecordId}
+            onNavigateMarket={() => setActiveTab('market')}
+          />
         )}
-      </div>
+        {activeTab === 'market' && <MarketTab household={household} hidePrices={isStaff} />}
+        {activeTab === 'pantry' && <PantryTab household={household} hidePrices={isStaff} />}
+        {activeTab === 'chores' && !isStaff && (
+          <ChoresBudgetTab
+            household={household}
+            userRole={userRole}
+            onHouseholdUpdate={setHousehold}
+            onUpgrade={() => setShowProModal(true)}
+          />
+        )}
+      </main>
+
+      <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-950/90 backdrop-blur-xl border-t border-slate-200 dark:border-slate-800/90 transition-colors">
+        <div
+          className={`max-w-md mx-auto grid ${
+            isStaff ? 'grid-cols-3' : 'grid-cols-4'
+          } px-2 py-1.5`}
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition ${
+                  active
+                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className={`w-5 h-5 mb-0.5 ${active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                <span className="text-[11px] font-semibold">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {showProModal && !isStaff && (
+        <ProModal
+          household={household}
+          onClose={() => setShowProModal(false)}
+          onActivated={(updated) => {
+            setHousehold(updated);
+            setShowProModal(false);
+          }}
+        />
+      )}
     </div>
   );
 }

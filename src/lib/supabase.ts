@@ -1,25 +1,23 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string)?.trim() || '';
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string)?.trim() || '';
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
+const supabaseAnonKey =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim() ||
+  '';
 
 export const isSupabaseConfigured =
   Boolean(supabaseUrl) &&
   Boolean(supabaseAnonKey) &&
-  supabaseUrl.startsWith('http');
-
-if (!isSupabaseConfigured) {
-  console.warn(
-    'Faltan variables válidas de Supabase (VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY) en .env'
-  );
-}
+  supabaseUrl.startsWith('https://') &&
+  !supabaseUrl.includes('placeholder');
 
 export const supabase = createClient(
   supabaseUrl || 'https://placeholder.supabase.co',
   supabaseAnonKey || 'placeholder-key'
 );
 
-export type StockStatus = 'green' | 'yellow' | 'red';
+export type HouseholdRole = 'owner' | 'member' | 'staff';
 
 export interface Household {
   id: string;
@@ -29,6 +27,20 @@ export interface Household {
   plan_expires_at: string | null;
 }
 
+export interface HouseholdStaff {
+  id: string;
+  household_id: string;
+  user_id: string | null;
+  full_name: string;
+  email: string | null;
+  access_role: 'member' | 'staff';
+  role_title: string;
+  start_date: string;
+  monthly_salary: number;
+  payment_day: number;
+  is_active: boolean;
+}
+
 export interface Product {
   id: string;
   household_id: string;
@@ -36,18 +48,23 @@ export interface Product {
   category: 'alimentos' | 'aseo' | 'mantenimiento';
   unit: string;
   reference_price: number;
-  stock_status: StockStatus;
-  restock_days: number;
+  stock_status: 'green' | 'yellow' | 'red';
+  restock_days: number | null;
+  last_purchased_at: string | null;
 }
 
 export interface ShoppingTrip {
   id: string;
   household_id: string;
-  title: string;
-  status: 'planned' | 'shopping' | 'completed';
+  title?: string;
+  store_name?: string | null;
+  receipt_url?: string | null;
+  status: 'planning' | 'shopping' | 'completed';
   projected_total: number;
   actual_total: number;
-  planned_date: string;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
 }
 
 export interface ShoppingTripItem {
@@ -70,19 +87,14 @@ export interface Chore {
   next_due_date: string;
   estimated_cost: number;
   linked_product_id: string | null;
-  is_done: boolean;
+  assigned_staff_id: string | null;
+  is_completed: boolean;
 }
 
-export const StockStatus = {} as StockStatus;
-export const Household = {} as Household;
-export const Product = {} as Product;
-export const ShoppingTrip = {} as ShoppingTrip;
-export const ShoppingTripItem = {} as ShoppingTripItem;
-export const Chore = {} as Chore;
-
-export const formatCOP = (value: number) =>
-  new Intl.NumberFormat('es-CO', {
+export function formatCOP(amount: number): string {
+  return new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',
     maximumFractionDigits: 0,
-  }).format(value || 0);
+  }).format(amount || 0);
+}
