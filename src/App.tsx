@@ -8,6 +8,7 @@ import { PantryTab } from './components/PantryTab';
 import { ChoresBudgetTab } from './components/ChoresBudgetTab';
 import { AuthScreen } from './components/AuthScreen';
 import { ProModal } from './components/ProModal';
+import { HelpModal } from './components/HelpModal';
 import {
   CalendarCheck,
   ShoppingCart,
@@ -17,6 +18,9 @@ import {
   LogOut,
   Sun,
   Moon,
+  HelpCircle,
+  Sparkles,
+  X,
 } from 'lucide-react';
 
 type TabKey = 'today' | 'market' | 'pantry' | 'chores';
@@ -32,6 +36,8 @@ export function App() {
   const [dataLoading, setDataLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('today');
   const [showProModal, setShowProModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
       const saved = localStorage.getItem('hw_theme');
@@ -149,7 +155,8 @@ export function App() {
           .maybeSingle(),
       ]);
 
-      setHousehold((hData as Household) || null);
+      const resolvedHousehold = (hData as Household) || null;
+      setHousehold(resolvedHousehold);
       setStaffRecordId((staffRow as { id?: string } | null)?.id || null);
 
       const staffFullName = (staffRow as { full_name?: string } | null)?.full_name?.trim();
@@ -159,6 +166,17 @@ export function App() {
           : '';
 
       setCurrentUserName(staffFullName || metaName || currentSession.user.email || null);
+
+      if (resolvedHousehold) {
+        try {
+          const seenKey = `hw_seen_guide_${userId}_${resolvedHousehold.id}`;
+          if (!localStorage.getItem(seenKey)) {
+            setShowWelcomeBanner(true);
+          }
+        } catch {
+          setShowWelcomeBanner(true);
+        }
+      }
     } finally {
       setDataLoading(false);
     }
@@ -172,6 +190,7 @@ export function App() {
       setUserRole('owner');
       setStaffRecordId(null);
       setCurrentUserName(null);
+      setShowWelcomeBanner(false);
     }
   }, [session, loadHousehold]);
 
@@ -181,12 +200,29 @@ export function App() {
     }
   }, [userRole, activeTab]);
 
+  const dismissWelcomeBanner = () => {
+    setShowWelcomeBanner(false);
+    if (session?.user && household) {
+      try {
+        localStorage.setItem(`hw_seen_guide_${session.user.id}_${household.id}`, '1');
+      } catch {
+        // Ignorar
+      }
+    }
+  };
+
+  const openHelpFromBanner = () => {
+    dismissWelcomeBanner();
+    setShowHelpModal(true);
+  };
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setSession(null);
     setHousehold(null);
     setStaffRecordId(null);
     setCurrentUserName(null);
+    setShowWelcomeBanner(false);
     setActiveTab('today');
   };
 
@@ -281,7 +317,7 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
                   Hogar Activo · {roleLabel}
                 </span>
                 {currentUserName && (
-                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/90 px-2 py-0.5 rounded-full truncate max-w-[155px]">
+                  <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/90 px-2 py-0.5 rounded-full truncate max-w-[140px]">
                     {currentUserName}
                   </span>
                 )}
@@ -293,6 +329,16 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowHelpModal(true)}
+              title="Ayuda y recorrido rápido"
+              aria-label="Abrir ayuda"
+              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-emerald-600 dark:text-emerald-400 transition"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -330,7 +376,46 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
         </div>
       </header>
 
-      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-4 pb-24">
+      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-4 pb-24 space-y-3">
+        {showWelcomeBanner && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3.5 flex items-start justify-between gap-2.5 shadow-sm">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                  {isStaff
+                    ? '¡Bienvenido! Aquí ves tus oficios, avisos de despensa y cierre de mercado.'
+                    : '¡Bienvenido! Marca faltantes en Despensa, arma el Mercado y cierra con tirilla.'}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={openHelpFromBanner}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white dark:text-slate-950 text-[11px] font-extrabold transition"
+                  >
+                    Ver guía rápida
+                  </button>
+                  <button
+                    type="button"
+                    onClick={dismissWelcomeBanner}
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 hover:underline"
+                  >
+                    Ya entiendo
+                  </button>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissWelcomeBanner}
+              aria-label="Cerrar aviso de bienvenida"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {activeTab === 'today' && (
           <TodayTab
             household={household}
@@ -378,6 +463,16 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
           })}
         </div>
       </nav>
+
+      {showHelpModal && (
+        <HelpModal
+          householdName={household.name}
+          userRole={userRole}
+          userName={currentUserName}
+          onClose={() => setShowHelpModal(false)}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+      )}
 
       {showProModal && !isStaff && (
         <ProModal
