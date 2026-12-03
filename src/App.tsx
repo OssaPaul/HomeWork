@@ -258,7 +258,7 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
   }
 
   if (!session) {
-    return <AuthScreen onSuccess={() => {}} />;
+    return <AuthScreen />;
   }
 
   if (!household) {
@@ -425,7 +425,13 @@ VITE_SUPABASE_ANON_KEY=tu_anon_key`}
           />
         )}
         {activeTab === 'market' && <MarketTab household={household} hidePrices={isStaff} />}
-        {activeTab === 'pantry' && <PantryTab household={household} hidePrices={isStaff} />}
+        {activeTab === 'pantry' && (
+          <PantryTab
+            household={household}
+            hidePrices={isStaff}
+            onUpgrade={() => setShowProModal(true)}
+          />
+        )}
         {activeTab === 'chores' && !isStaff && (
           <ChoresBudgetTab
             household={household}
