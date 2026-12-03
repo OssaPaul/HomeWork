@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="hwGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#109b6c"/>
+      <stop offset="55%" stop-color="#0f7c78"/>
+      <stop offset="100%" stop-color="#115c74"/>
+    </linearGradient>
+    <mask id="cutoutMask">
+      <rect width="512" height="512" fill="white"/>
+      <!-- Clean cutout around checkmark -->
+      <path d="M 206 238 L 254 286 L 386 146" fill="none" stroke="black" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Clean cutout behind shopping basket -->
+      <path d="M 192 318 L 320 318 L 306 382 C 304 391 296 396 287 396 L 225 396 C 216 396 208 391 206 382 Z" fill="black"/>
+      <rect x="184" y="302" width="144" height="24" rx="12" fill="black"/>
+    </mask>
+  </defs>
+
+  <!-- Full-bleed rounded background -->
+  <rect width="512" height="512" rx="108" fill="url(#hwGrad)"/>
+
+  <!-- House silhouette + base line with clean cutouts -->
+  <g mask="url(#cutoutMask)" fill="#ffffff">
+    <!-- Chimney -->
+    <rect x="304" y="138" width="32" height="58" rx="4"/>
+    <!-- Roof -->
+    <path d="M 256 126 L 122 236 C 114 243 114 254 121 261 C 128 268 139 268 147 261 L 256 172 L 365 261 C 373 268 384 268 391 261 C 398 254 398 243 390 236 Z"/>
+    <!-- House body -->
+    <path d="M 154 252 L 256 168 L 358 252 L 358 378 L 154 378 Z"/>
+    <!-- Ground baseline -->
+    <rect x="128" y="366" width="256" height="12" rx="6"/>
+  </g>
+
+  <!-- Bold Checkmark -->
+  <path d="M 206 238 L 254 286 L 386 146" fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Shopping Basket -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Basket handles -->
+    <path d="M 224 308 L 248 278 M 288 308 L 264 278" stroke-width="11"/>
+    <!-- Basket rim -->
+    <rect x="194" y="308" width="124" height="16" rx="8" stroke-width="10"/>
+    <!-- Basket body -->
+    <path d="M 204 324 L 214 374 C 216 381 221 385 228 385 L 284 385 C 291 385 296 381 298 374 L 308 324" stroke-width="10"/>
+    <!-- Vertical basket ribs -->
+    <line x1="234" y1="340" x2="237" y2="368" stroke-width="9"/>
+    <line x1="256" y1="340" x2="256" y2="368" stroke-width="9"/>
+    <line x1="278" y1="340" x2="275" y2="368" stroke-width="9"/>
+  </g>
+</svg>
