@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase, formatCOP } from '../lib/supabase';
 import type { Household, Product, ShoppingTrip, ShoppingTripItem } from '../lib/supabase';
+import { FieldHelp } from './FieldHelp';
 import {
   Plus,
   Play,
@@ -680,24 +681,38 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
         </div>
       )}
 
-      <form onSubmit={handleAddQuickItem} className="flex gap-2">
-        <input
-          type="text"
-          value={quickName}
-          onChange={(e) => setQuickName(e.target.value)}
-          placeholder="Añadir ítem rápido (ej. Cilantro)"
-          className="flex-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-        />
-        {!hidePrices && (
+      <form onSubmit={handleAddQuickItem} className="flex items-center gap-2">
+        <div className="flex-1 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2 focus-within:border-emerald-500">
           <input
-            type="number"
-            inputMode="numeric"
-            value={quickPrice}
-            onChange={(e) => setQuickPrice(e.target.value)}
-            placeholder="Precio"
-            className="w-24 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+            type="text"
+            value={quickName}
+            onChange={(e) => setQuickName(e.target.value)}
+            placeholder="Añadir ítem rápido (ej. Cilantro)"
+            className="flex-1 min-w-0 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
           />
-        )}
+          <FieldHelp
+            title="Ítem rápido de mercado"
+            description="Agrega un producto puntual a la lista de compra actual sin necesidad de crearlo antes en la despensa."
+            example="Ej: Cilantro, plátano maduro o pan de bono para hoy."
+          />
+        </div>
+        {!hidePrices && (
+          <div className="w-28 flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl px-2.5 py-2 focus-within:border-emerald-500">
+            <input
+              type="number"
+              inputMode="numeric"
+              value={quickPrice}
+              onChange={(e) => setQuickPrice(e.target.value)}
+              placeholder="Precio"
+              className="w-full min-w-0 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            />
+            <FieldHelp
+              title="Precio estimado unitario"
+              description="Valor de referencia en pesos para calcular el total proyectado del mercado antes de pagar."
+              example="Ej: 2500 si estimas que cuesta $2.500 COP."
+            />
+          </div>
+        )}	
         <button
           type="submit"
           className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white dark:text-slate-100 font-bold text-xs transition"
@@ -927,14 +942,25 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
 
             <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Total pagado en caja (COP)
-                </label>
+                <div className="flex items-center gap-1 mb-1">
+                  <label
+                    htmlFor="hw-market-final-paid"
+                    className="block text-xs font-bold text-slate-700 dark:text-slate-300"
+                  >
+                    Total pagado en caja (COP)
+                  </label>
+                  <FieldHelp
+                    title="Total pagado en caja (COP)"
+                    description="Monto final exacto que quedó en la tirilla al pagar. Se precarga con lo marcado en carrito, pero puedes ajustarlo por bolsas, descuentos o redondeos."
+                    example="Ej: 365000 para $365.000 COP."
+                  />
+                </div>	
                 <input
+                  id="hw-market-final-paid"
                   type="number"
                   inputMode="numeric"
                   required
-                  value={finalPaidInput}
+                  value={finalPaidInput}  
                   onChange={(e) => setFinalPaidInput(e.target.value)}
                   placeholder="Ej. 365000"
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-base font-extrabold text-emerald-700 dark:text-emerald-300 focus:outline-none focus:border-emerald-500"
@@ -948,12 +974,23 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                  <Store className="w-3.5 h-3.5 text-slate-400" /> Supermercado / Comercio (opcional)
-                </label>
+                <div className="flex items-center gap-1 mb-1">
+                  <label
+                    htmlFor="hw-market-store"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1"
+                  >
+                    <Store className="w-3.5 h-3.5 text-slate-400" /> Supermercado / Comercio (opcional)
+                  </label>
+                  <FieldHelp
+                    title="Supermercado o comercio"
+                    description="Nombre del lugar donde hiciste la compra para identificarlo fácilmente en el historial de mercados."
+                    example="Ej: D1, Ara, Éxito o Plaza Minorista."
+                  />
+                </div>
                 <input
+                  id="hw-market-store"
                   type="text"
-                  value={storeNameInput}
+                  value={storeNameInput}	  
                   onChange={(e) => setStoreNameInput(e.target.value)}
                   placeholder="Ej. D1, Ara, Éxito, Plaza..."
                   className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-slate-100"
@@ -961,9 +998,16 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Foto del cierre de tirilla / totales (opcional)
-                </label>
+                <div className="flex items-center gap-1 mb-1.5">
+                  <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Foto del cierre de tirilla / totales (opcional)
+                  </span>
+                  <FieldHelp
+                    title="Foto de tirilla o comprobante"
+                    description="Permite tomar foto desde la cámara o subir una imagen de la galería (se comprime automáticamente) para consultar el soporte luego en el historial."
+                    example="Ej: foto del total de la factura o recibo de pago."
+                  />
+                </div>	
                 <input
                   ref={galleryInputRef}
                   type="file"

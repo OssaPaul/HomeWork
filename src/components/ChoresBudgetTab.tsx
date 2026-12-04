@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, formatCOP } from '../lib/supabase';
 import type { Household, HouseholdRole } from '../lib/supabase';
 import { ExecutedChoresHistory } from './ExecutedChoresHistory';
@@ -11,7 +11,81 @@ import {
   Plus,
   X,
   Save,
+  HelpCircle,
 } from 'lucide-react';
+
+interface FieldHelpProps {
+  title: string;
+  description: string;
+  example?: string;
+}
+
+const FieldHelp: React.FC<FieldHelpProps> = ({ title, description, example }) => {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [open]);
+
+  return (
+    <div ref={boxRef} className="relative inline-flex items-center">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((prev) => !prev);
+        }}
+        aria-label={`Ayuda: ${title}`}
+        title={`Ayuda: ${title}`}
+        className="p-0.5 rounded-full text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition focus:outline-none"
+      >
+        <HelpCircle className="w-3.5 h-3.5" />
+      </button>
+
+      {open && (
+        <div
+          role="tooltip"
+          className="fixed sm:absolute left-4 right-4 sm:left-0 sm:right-auto sm:w-72 bottom-20 sm:bottom-auto sm:top-6 z-50 bg-white dark:bg-slate-900 border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl text-left space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+              {title}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Cerrar ayuda"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+            {description}
+          </p>
+          {example && (
+            <p className="text-[10px] bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 rounded-xl px-2.5 py-1.5 font-medium">
+              {example}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface StaffMemberRow {
   id: string;
@@ -52,7 +126,7 @@ function getLocalBogotaDate(): string {
   }).formatToParts(now);
   const year = parts.find((p) => p.type === 'year')?.value || '2026';
   const month = parts.find((p) => p.type === 'month')?.value || '12';
-  const day = parts.find((p) => p.type === 'day')?.value || '02';
+  const day = parts.find((p) => p.type === 'day')?.value || '03';
   return `${year}-${month}-${day}`;
 }
 
@@ -311,15 +385,24 @@ export const ChoresBudgetTab: React.FC<ChoresBudgetTabProps> = ({
         onSubmit={handleSaveBudget}
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 space-y-2.5 shadow-sm"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <label className="text-xs font-extrabold text-slate-900 dark:text-white">
+          <label
+            htmlFor="hw-monthly-budget"
+            className="text-xs font-extrabold text-slate-900 dark:text-white"
+          >
             Tope de presupuesto mensual del hogar
           </label>
+          <FieldHelp
+            title="Presupuesto mensual del hogar"
+            description="Define el monto máximo planeado para los gastos del hogar en el mes (mercado, despensa, oficios y compromisos). Sirve de referencia para medir el porcentaje de ejecución."
+            example="Ej: 1900000 para $1.900.000 COP al mes."
+          />
         </div>
 
         <div className="flex items-center gap-2">
           <input
+            id="hw-monthly-budget"
             type="number"
             value={budgetInput}
             onChange={(e) => setBudgetInput(e.target.value)}
@@ -343,16 +426,26 @@ export const ChoresBudgetTab: React.FC<ChoresBudgetTabProps> = ({
           <div className="flex items-start gap-2 min-w-0">
             <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="min-w-0">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
-                Equipo y Personal del Hogar
-              </h3>
+              <div className="flex items-center gap-1">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
+                  Equipo y Personal del Hogar
+                </h3>
+                <FieldHelp
+                  title="Equipo y Personal del Hogar"
+                  description="Registra a familiares y colaboradores del hogar para asignarles oficios y llevar el control de nómina o días de pago si aplica."
+                  example="Ej: Claudia · Servicio doméstico · Personal."
+                />
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Asigna oficios a familiares o personal (Chef, Chofer, Servicio)
               </p>
             </div>
           </div>
 
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0">
+          <span
+            title="Suma de salarios mensuales registrados en el equipo"
+            className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 shrink-0"
+          >
             Nómina: {formatCOP(totalPayroll)}
           </span>
         </div>
@@ -430,61 +523,159 @@ export const ChoresBudgetTab: React.FC<ChoresBudgetTabProps> = ({
               </button>
             </div>
 
-            <input
-              type="text"
-              required
-              value={staffName}
-              onChange={(e) => setStaffName(e.target.value)}
-              placeholder="Nombre completo (ej. Claudia)"
-              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-            />
-
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1">
+                <label
+                  htmlFor="hw-staff-name"
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                >
+                  Nombre completo
+                </label>
+                <FieldHelp
+                  title="Nombre completo"
+                  description="Nombre con el que identificarás a la persona en las listas de oficios y reportes del hogar."
+                  example="Ej: Claudia Restrepo o Valentina."
+                />
+              </div>
               <input
+                id="hw-staff-name"
                 type="text"
-                value={staffRoleTitle}
-                onChange={(e) => setStaffRoleTitle(e.target.value)}
-                placeholder="Cargo (Servicio, Jardinería...)"
+                required
+                value={staffName}
+                onChange={(e) => setStaffName(e.target.value)}
+                placeholder="Nombre completo (ej. Claudia)"
                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
-              <select
-                value={staffMemberType}
-                onChange={(e) =>
-                  setStaffMemberType(e.target.value as 'personal' | 'familiar')
-                }
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-              >
-                <option value="personal">Personal</option>
-                <option value="familiar">Familiar</option>
-              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-staff-role"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Cargo o función
+                  </label>
+                  <FieldHelp
+                    title="Cargo o función"
+                    description="Rol principal o especialidad dentro del hogar para ubicarlo rápido."
+                    example="Ej: Servicio doméstico, Jardinería, Cocina o Hija."
+                  />
+                </div>
+                <input
+                  id="hw-staff-role"
+                  type="text"
+                  value={staffRoleTitle}
+                  onChange={(e) => setStaffRoleTitle(e.target.value)}
+                  placeholder="Cargo (Servicio, Jardinería...)"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-staff-type"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Tipo de vínculo
+                  </label>
+                  <FieldHelp
+                    title="Tipo de vínculo"
+                    description="Distingue entre colaborador contratado ('Personal') e integrante de la familia ('Familiar')."
+                    example="Elige 'Personal' para empleada o jardinero; 'Familiar' para hijos o pareja."
+                  />
+                </div>
+                <select
+                  id="hw-staff-type"
+                  value={staffMemberType}
+                  onChange={(e) =>
+                    setStaffMemberType(e.target.value as 'personal' | 'familiar')
+                  }
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                >
+                  <option value="personal">Personal</option>
+                  <option value="familiar">Familiar</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-staff-salary"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Salario mensual (COP)
+                  </label>
+                  <FieldHelp
+                    title="Salario mensual (COP)"
+                    description="Valor acordado en pesos colombianos si la persona recibe remuneración periódica. Déjalo en 0 si no aplica."
+                    example="Ej: 1300000 o 0 si es familiar sin salario."
+                  />
+                </div>
+                <input
+                  id="hw-staff-salary"
+                  type="number"
+                  value={staffSalary}
+                  onChange={(e) => setStaffSalary(e.target.value)}
+                  placeholder="Salario COP (0 si no aplica)"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-staff-payday"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Día de pago (1–31)
+                  </label>
+                  <FieldHelp
+                    title="Día de pago del mes"
+                    description="Día calendario en el que habitualmente se realiza el pago o corte salarial."
+                    example="Ej: 15 (quincena) o 30 (fin de mes)."
+                  />
+                </div>
+                <input
+                  id="hw-staff-payday"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={staffPayDay}
+                  onChange={(e) => setStaffPayDay(e.target.value)}
+                  placeholder="Día de pago (1-31)"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-1">
+                <label
+                  htmlFor="hw-staff-email"
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                >
+                  Correo de acceso (opcional)
+                </label>
+                <FieldHelp
+                  title="Correo para vincular acceso"
+                  description="Correo electrónico de la persona si iniciará sesión en HomeWork para ver sus oficios o colaborar en el hogar."
+                  example="Ej: claudia.hogar@correo.com (opcional)."
+                />
+              </div>
               <input
-                type="number"
-                value={staffSalary}
-                onChange={(e) => setStaffSalary(e.target.value)}
-                placeholder="Salario COP (0 si no aplica)"
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={staffPayDay}
-                onChange={(e) => setStaffPayDay(e.target.value)}
-                placeholder="Día de pago (1-31)"
+                id="hw-staff-email"
+                type="email"
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+                placeholder="Correo para vincular acceso (opcional)"
                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
-
-            <input
-              type="email"
-              value={staffEmail}
-              onChange={(e) => setStaffEmail(e.target.value)}
-              placeholder="Correo para vincular acceso (opcional)"
-              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-            />
 
             <button
               type="submit"
@@ -511,9 +702,16 @@ export const ChoresBudgetTab: React.FC<ChoresBudgetTabProps> = ({
         <div className="flex items-start gap-2">
           <CalendarPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
-              Oficios Programados
-            </h3>
+            <div className="flex items-center gap-1">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
+                Oficios Programados
+              </h3>
+              <FieldHelp
+                title="Oficios Programados"
+                description="Tareas recurrentes o compromisos programados del hogar con su frecuencia en días, próxima fecha y costo estimado."
+                example="Ej: Limpieza profunda de cocina cada 7 días."
+              />
+            </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               Aseo, cocina, transporte, mantenimiento o pagos
             </p>
@@ -575,47 +773,129 @@ export const ChoresBudgetTab: React.FC<ChoresBudgetTabProps> = ({
               </button>
             </div>
 
-            <input
-              type="text"
-              required
-              value={choreTitle}
-              onChange={(e) => setChoreTitle(e.target.value)}
-              placeholder="Ej. Lavar ventanas o arreglo jardín"
-              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-            />
-
-            <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1">
+                <label
+                  htmlFor="hw-chore-title"
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                >
+                  Nombre del oficio o compromiso
+                </label>
+                <FieldHelp
+                  title="Nombre del oficio"
+                  description="Describe de forma clara y corta la tarea o pago que debe realizarse."
+                  example="Ej: Lavar ventanas, podar jardín o pagar administración."
+                />
+              </div>
               <input
+                id="hw-chore-title"
                 type="text"
-                value={choreCategory}
-                onChange={(e) => setChoreCategory(e.target.value)}
-                placeholder="Categoría (aseo, mantenimiento...)"
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="number"
-                min={1}
-                value={choreFreq}
-                onChange={(e) => setChoreFreq(e.target.value)}
-                placeholder="Frecuencia en días"
+                required
+                value={choreTitle}
+                onChange={(e) => setChoreTitle(e.target.value)}
+                placeholder="Ej. Lavar ventanas o arreglo jardín"
                 className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="date"
-                value={choreDueDate}
-                onChange={(e) => setChoreDueDate(e.target.value)}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
-              <input
-                type="number"
-                value={choreCost}
-                onChange={(e) => setChoreCost(e.target.value)}
-                placeholder="Costo estimado COP"
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
-              />
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-chore-category"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Categoría
+                  </label>
+                  <FieldHelp
+                    title="Categoría del oficio"
+                    description="Agrupa la tarea para organizarla o filtrarla fácilmente."
+                    example="Ej: aseo, cocina, mantenimiento o pagos."
+                  />
+                </div>
+                <input
+                  id="hw-chore-category"
+                  type="text"
+                  value={choreCategory}
+                  onChange={(e) => setChoreCategory(e.target.value)}
+                  placeholder="Categoría (aseo, mantenimiento...)"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-chore-freq"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Frecuencia (días)
+                  </label>
+                  <FieldHelp
+                    title="Frecuencia en días"
+                    description="Cada cuántos días se repite esta tarea después de completarse."
+                    example="Ej: 1 (diario), 7 (semanal), 15 (quincenal) o 30 (mensual)."
+                  />
+                </div>
+                <input
+                  id="hw-chore-freq"
+                  type="number"
+                  min={1}
+                  value={choreFreq}
+                  onChange={(e) => setChoreFreq(e.target.value)}
+                  placeholder="Frecuencia en días"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-chore-date"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Próxima fecha
+                  </label>
+                  <FieldHelp
+                    title="Próxima fecha programada"
+                    description="Fecha en la que corresponde ejecutar el oficio o compromiso."
+                    example="Ej: la fecha de hoy o el próximo día de aseo."
+                  />
+                </div>
+                <input
+                  id="hw-chore-date"
+                  type="date"
+                  value={choreDueDate}
+                  onChange={(e) => setChoreDueDate(e.target.value)}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-1">
+                  <label
+                    htmlFor="hw-chore-cost"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-400"
+                  >
+                    Costo estimado (COP)
+                  </label>
+                  <FieldHelp
+                    title="Costo estimado (COP)"
+                    description="Valor aproximado en pesos si el oficio o compromiso implica un gasto adicional. Déjalo en 0 si no tiene costo."
+                    example="Ej: 50000 o 0 si es tarea rutinaria."
+                  />
+                </div>
+                <input
+                  id="hw-chore-cost"
+                  type="number"
+                  value={choreCost}
+                  onChange={(e) => setChoreCost(e.target.value)}
+                  placeholder="Costo estimado COP"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
             </div>
 
             <button

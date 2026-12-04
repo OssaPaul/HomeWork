@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { HouseholdRole } from '../lib/supabase';
+import { FieldHelp } from './FieldHelp';
 import {
   HelpCircle,
   X,
@@ -124,9 +125,23 @@ export const HelpModal: React.FC<HelpModalProps> = ({
             'En Hoy ves el resumen de lo que resta del mes y las tareas pendientes.',
             'En Oficios puedes registrar personal por correo para que entre como PERSONAL sin ver presupuestos ni nóminas.',
           ],
-          targetTab: 'chores',
+		  targetTab: 'chores',
           ctaLabel: 'Abrir Oficios',
           icon: Users,
+        },
+        {
+          title: '4. Referencia por rol y pestañas',
+          badge: 'Guía de referencia',
+          summary:
+            'Cada rol ve exactamente lo que necesita para operar el hogar con orden y trazabilidad:',
+          bullets: [
+            'ADMIN / FAMILIAR: gestiona Despensa, Mercado, cierre con tirilla, Oficios programados, equipo y presupuesto mensual.',
+            'PERSONAL: ve Mis Oficios, reporta faltantes en Despensa y cierra compras en Mercado sin ver presupuestos ni nóminas.',
+            'Presupuesto y ejecución: compara lo planeado en el mes frente a lo ejecutado y consulta el historial entre fechas en Oficios Ejecutados.',
+          ],
+          targetTab: 'today',
+          ctaLabel: 'Ir a Hoy',
+          icon: HelpCircle,
         },
       ];
 
@@ -149,9 +164,16 @@ export const HelpModal: React.FC<HelpModalProps> = ({
               <HelpCircle className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                Guía rápida de HomeWork
-              </h3>
+              <div className="flex items-center gap-1">
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                  Guía rápida de HomeWork
+                </h3>
+                <FieldHelp
+                  title="Guía rápida y video tutorial"
+                  description="Muestra los pasos clave según tu rol (ADMIN, FAMILIAR o PERSONAL). Si defines una URL en HELP_VIDEO_URL dentro de HelpModal.tsx, también aparecerá el botón para abrir el video corto de recorrido."
+                  example="Ej: pega tu enlace de YouTube o Drive en const HELP_VIDEO_URL = 'https://...'."
+                />
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {householdName}
                 {userName ? ` · ${userName}` : ''}

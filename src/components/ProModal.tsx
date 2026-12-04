@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { supabase, formatCOP } from '../lib/supabase';
 import type { Household } from '../lib/supabase';
+import { FieldHelp } from './FieldHelp';
 import {
   Crown,
   X,
@@ -563,10 +564,16 @@ export const ProModal: React.FC<ProModalProps> = ({
               </ul>
 
               <div className="space-y-2.5 pt-1">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  1. Elige método de pago
-                </label>
-
+                <div className="flex items-center gap-1">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    1. Elige método de pago
+                  </span>
+                  <FieldHelp
+                    title="Método de pago (Nequi o USDT TRC20)"
+                    description="Selecciona si transferirás en pesos colombianos por Nequi o en USDT por la red TRC20 (TRON). Usa el botón Copiar para evitar errores al digitar."
+                    example="Ej: Nequi al 3226713889 o USDT por red TRC20."
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -665,15 +672,26 @@ export const ProModal: React.FC<ProModalProps> = ({
                 )}
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    {paymentMethod === 'nequi'
-                      ? 'Referencia Nequi (opcional)'
-                      : 'Hash / TxID TRC20 (opcional)'}
-                  </label>
+                  <div className="flex items-center gap-1 mb-1">
+                    <label
+                      htmlFor="hw-pro-reference"
+                      className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                    >
+                      {paymentMethod === 'nequi'
+                        ? 'Referencia Nequi (opcional)'
+                        : 'Hash / TxID TRC20 (opcional)'}
+                    </label>
+                    <FieldHelp
+                      title="Referencia o Hash de transacción"
+                      description="Código de comprobante que arroja Nequi o identificador de transacción (TxID/Hash) de la transferencia USDT para ubicar el pago más rápido."
+                      example="Ej: M12345678 en Nequi o el hash de la operación TRC20."
+                    />
+                  </div>
                   <input
+                    id="hw-pro-reference"
                     type="text"
                     value={paymentReference}
-                    onChange={(e) => setPaymentReference(e.target.value)}
+				    onChange={(e) => setPaymentReference(e.target.value)}
                     placeholder={
                       paymentMethod === 'nequi' ? 'Ej. M12345678' : 'Ej. 9f8a7c6d5e4b...'
                     }
@@ -682,10 +700,17 @@ export const ProModal: React.FC<ProModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                    2. Adjunta captura del comprobante (obligatorio)
-                  </label>
-                  <input
+                  <div className="flex items-center gap-1 mb-1.5">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      2. Adjunta captura del comprobante (obligatorio)
+                    </span>
+                    <FieldHelp
+                      title="Captura del comprobante de pago"
+                      description="Imagen del soporte de transferencia en Nequi o billetera USDT. Se comprime automáticamente y se guarda antes de abrir el mensaje de soporte."
+                      example="Ej: captura donde se vea el monto, fecha y destino del pago."
+                    />
+                  </div>
+				  <input
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"

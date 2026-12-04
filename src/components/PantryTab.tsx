@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { supabase, formatCOP } from '../lib/supabase';
 import type { Household, Product } from '../lib/supabase';
+import { FieldHelp } from './FieldHelp';
 import { Plus, Search, Trash2, Crown, X } from 'lucide-react';
 
 interface PantryTabProps {
@@ -99,15 +100,22 @@ export const PantryTab: React.FC<PantryTabProps> = ({
         )}
       </div>
 
-      <div className="relative">
+      <div className="relative flex items-center">
         <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-3.5" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar producto (ej. Arroz, Detergente...)"
-          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl pl-10 pr-4 py-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+          className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl pl-10 pr-9 py-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
         />
+        <div className="absolute right-3">
+          <FieldHelp
+            title="Buscar en despensa"
+            description="Filtra al instante los productos registrados de tu hogar por nombre para cambiar su color en el semáforo o revisarlos."
+            example="Ej: escribe Arroz o Jabón para ubicarlo rápido."
+          />
+        </div>
       </div>
 
       {!showAdd ? (
@@ -146,21 +154,48 @@ export const PantryTab: React.FC<PantryTabProps> = ({
             </button>
           </div>
 
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nombre (ej. Aceite de oliva 500ml)"
-            className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
-          />
+          <div className="space-y-1">
+            <div className="flex items-center gap-1">
+              <label
+                htmlFor="hw-pantry-name"
+                className="block text-[11px] text-slate-500 dark:text-slate-400"
+              >
+                Nombre del producto
+              </label>
+              <FieldHelp
+                title="Nombre del producto"
+                description="Nombre claro del insumo o alimento en la despensa, incluyendo presentación o tamaño si ayuda a diferenciarlo."
+                example="Ej: Arroz Diana 500g o Aceite de oliva 500ml."
+              />
+            </div>
+            <input
+              id="hw-pantry-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Nombre (ej. Aceite de oliva 500ml)"
+              className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                Categoría
-              </label>
+              <div className="flex items-center gap-1 mb-1">
+                <label
+                  htmlFor="hw-pantry-category"
+                  className="block text-[11px] text-slate-500 dark:text-slate-400"
+                >
+                  Categoría
+                </label>
+                <FieldHelp
+                  title="Categoría del producto"
+                  description="Clasifica el ítem para distinguir entre comida, limpieza del hogar o reparaciones/insumos."
+                  example="Ej: Alimentos para arroz, Aseo para detergente, Mantenimiento para bombillos."
+                />
+              </div>
               <select
+                id="hw-pantry-category"
                 value={category}
                 onChange={(e) =>
                   setCategory(e.target.value as 'alimentos' | 'aseo' | 'mantenimiento')
@@ -175,10 +210,21 @@ export const PantryTab: React.FC<PantryTabProps> = ({
 
             {!hidePrices && (
               <div>
-                <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                  Precio ref. (COP)
-                </label>
+                <div className="flex items-center gap-1 mb-1">
+                  <label
+                    htmlFor="hw-pantry-price"
+                    className="block text-[11px] text-slate-500 dark:text-slate-400"
+                  >
+                    Precio ref. (COP)
+                  </label>
+                  <FieldHelp
+                    title="Precio de referencia (COP)"
+                    description="Precio unitario estimado en pesos. Se usa para proyectar el costo en Mercado y se actualiza al cerrar una compra."
+                    example="Ej: 12000 para $12.000 COP."
+                  />
+                </div>
                 <input
+                  id="hw-pantry-price"
                   type="number"
                   inputMode="numeric"
                   value={price}
@@ -191,10 +237,21 @@ export const PantryTab: React.FC<PantryTabProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <label className="text-[11px] text-slate-500 dark:text-slate-400">
-              Cada cuántos días se compra:
-            </label>
+            <div className="flex items-center gap-1">
+              <label
+                htmlFor="hw-pantry-restock"
+                className="text-[11px] text-slate-500 dark:text-slate-400"
+              >
+                Cada cuántos días se compra:
+              </label>
+              <FieldHelp
+                title="Frecuencia de reposición (días)"
+                description="Intervalo estimado en días entre compras de este producto según el consumo normal del hogar."
+                example="Ej: 7 para compra semanal, 15 para quincenal o 30 para mensual."
+              />
+            </div>
             <input
+              id="hw-pantry-restock"
               type="number"
               min={1}
               value={restockDays}

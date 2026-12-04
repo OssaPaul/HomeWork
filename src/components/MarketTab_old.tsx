@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   RefreshCw,
   Camera,
+  Image as ImageIcon,
   Receipt,
   X,
   Store,
@@ -102,10 +103,30 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
   const [finishing, setFinishing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
+  // Cámara integrada en vivo dentro de la app
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
   // Visor rápido de tirilla en historial
   const [viewingReceiptUrl, setViewingReceiptUrl] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+    };
+  }, [stopCameraStream]);
 
   const loadOrCreateActiveTrip = useCallback(async () => {
     setLoading(true);
@@ -164,7 +185,6 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
         if (itemsError) throw itemsError;
         setItems((tripItems as ShoppingTripItem[]) || []);
 
-        // Restaurar modal si Android recargó la pestaña tras abrir la cámara
         try {
           const rawDraft = sessionStorage.getItem(CLOSE_MODAL_DRAFT_KEY);
           if (rawDraft) {
@@ -195,7 +215,6 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
     loadOrCreateActiveTrip();
   }, [loadOrCreateActiveTrip]);
 
-  // Guardar borrador del modal mientras está abierto (protección contra recarga de Android)
   useEffect(() => {
     if (!showCloseModal || !trip) return;
     try {
@@ -362,31 +381,104 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
     setReceiptFile(null);
     setReceiptPreview(null);
     setCloseError(null);
+    setCameraError(null);
+    stopCameraStream();
     setShowCloseModal(true);
   };
 
   const handleCloseModalCancel = () => {
+    stopCameraStream();
     clearDraftState();
     setShowCloseModal(false);
   };
 
-  const handleReceiptSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const startLiveCamera = async () => {
+    setCameraError(null);
+    setCloseError(null);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError(
+        'Tu navegador bloqueó la cámara en conexión local HTTP. Usa el botón "Subir de galería" o abre la app por HTTPS.'
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+
+      streamRef.current = stream;
+      setCameraOpen(true);
+
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      });
+    } catch {
+      setCameraError(
+        'No se pudo abrir la cámara integrada (permiso denegado o conexión sin HTTPS). Usa "Subir de galería".'
+      );
+      stopCameraStream();
+    }
+  };
+
+  const captureFromLiveCamera = () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const rawW = video.videoWidth || 1080;
+    const rawH = video.videoHeight || 720;
+    const maxWidth = 1200;
+    const scale = rawW > maxWidth ? maxWidth / rawW : 1;
+    const targetW = Math.round(rawW * scale);
+    const targetH = Math.round(rawH * scale);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.drawImage(video, 0, 0, targetW, targetH);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const capturedFile = new File([blob], `tirilla_${Date.now()}.jpg`, {
+          type: 'image/jpeg',
+        });
+        setReceiptFile(capturedFile);
+        setReceiptPreview(URL.createObjectURL(capturedFile));
+        stopCameraStream();
+      },
+      'image/jpeg',
+      0.84
+    );
+  };
+
+  const handleGallerySelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setProcessingPhoto(true);
     setCloseError(null);
+    setCameraError(null);
 
     try {
       const compressed = await compressReceiptImage(file);
       setReceiptFile(compressed);
-      const objectUrl = URL.createObjectURL(compressed);
-      setReceiptPreview(objectUrl);
+      setReceiptPreview(URL.createObjectURL(compressed));
     } catch {
       setReceiptFile(file);
       setReceiptPreview(URL.createObjectURL(file));
     } finally {
       setProcessingPhoto(false);
-      // Limpiar value para permitir volver a tomar la foto si el usuario quiere reemplazarla
       e.target.value = '';
     }
   };
@@ -463,6 +555,7 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
 
       if (updateError) throw updateError;
 
+      stopCameraStream();
       clearDraftState();
       setShowCloseModal(false);
       setReceiptFile(null);
@@ -742,7 +835,6 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
         </button>
       )}
 
-      {/* Historial de mercados cerrados (solo Admin / Familiar) */}
       {!hidePrices && completedTrips.length > 0 && (
         <div className="bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
           <button
@@ -817,7 +909,6 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
             onSubmit={handleConfirmFinishTrip}
             className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden"
           >
-            {/* Cabecera fija */}
             <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -834,7 +925,6 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
               </button>
             </div>
 
-            {/* Cuerpo con scroll interno */}
             <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -875,11 +965,10 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
                   Foto del cierre de tirilla / totales (opcional)
                 </label>
                 <input
-                  ref={fileInputRef}
+                  ref={galleryInputRef}
                   type="file"
                   accept="image/*"
-                  capture="environment"
-                  onChange={handleReceiptSelected}
+                  onChange={handleGallerySelected}
                   className="hidden"
                 />
 
@@ -887,22 +976,59 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
                   <div className="w-full py-4 px-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-xs font-semibold text-emerald-600 dark:text-emerald-300 text-center">
                     Optimizando foto de tirilla...
                   </div>
+                ) : cameraOpen ? (
+                  <div className="space-y-2 rounded-2xl overflow-hidden border-2 border-emerald-500 bg-slate-950 p-2">
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      autoPlay
+                      className="w-full max-h-56 object-cover rounded-xl bg-black"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={stopCameraStream}
+                        className="py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={captureFromLiveCamera}
+                        className="py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                      >
+                        <Camera className="w-4 h-4" />
+                        Capturar foto
+                      </button>
+                    </div>
+                  </div>
                 ) : !receiptPreview ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full py-3 px-3 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-center gap-2 transition"
-                  >
-                    <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    Tomar foto del total de la tirilla o subir imagen
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={startLiveCamera}
+                      className="py-3 px-2.5 rounded-2xl border-2 border-dashed border-emerald-500/50 hover:border-emerald-500 bg-emerald-500/5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center gap-1 transition"
+                    >
+                      <Camera className="w-4 h-4" />
+                      Abrir cámara aquí
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="py-3 px-2.5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-slate-400 text-xs font-semibold text-slate-600 dark:text-slate-300 flex flex-col items-center justify-center gap-1 transition"
+                    >
+                      <ImageIcon className="w-4 h-4" />
+                      Subir de galería
+                    </button>
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     <div className="relative rounded-2xl overflow-hidden border border-emerald-500/40 bg-slate-950">
                       <img
                         src={receiptPreview}
                         alt="Vista previa de tirilla"
-                        className="w-full max-h-36 object-contain mx-auto"
+                        className="w-full max-h-40 object-contain mx-auto"
                       />
                       <button
                         type="button"
@@ -916,9 +1042,15 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
                       </button>
                     </div>
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold text-center">
-                      ✓ Foto lista. Pulsa "Confirmar y cerrar mercado" abajo para guardar.
+                      ✓ Foto adjunta y lista para guardar.
                     </p>
                   </div>
+                )}
+
+                {cameraError && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-300/60 dark:border-amber-500/30 rounded-xl p-2 mt-2">
+                    {cameraError}
+                  </p>
                 )}
               </div>
 
@@ -929,14 +1061,17 @@ export const MarketTab: React.FC<MarketTabProps> = ({ household, hidePrices = fa
               )}
             </div>
 
-            {/* Pie fijo siempre visible con el botón de Confirmar */}
             <div className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
               <button
                 type="submit"
                 disabled={finishing || processingPhoto}
                 className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-white dark:text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition"
               >
-                {finishing ? 'Guardando cierre y tirilla...' : 'Confirmar y cerrar mercado'}
+                {finishing
+                  ? 'Guardando cierre y tirilla...'
+                  : receiptFile
+                  ? 'Confirmar y guardar con foto'
+                  : 'Confirmar y cerrar mercado'}
               </button>
             </div>
           </form>

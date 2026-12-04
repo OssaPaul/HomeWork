@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { supabase, formatCOP } from '../lib/supabase';
+import { FieldHelp } from './FieldHelp';
 import { CalendarRange, Search, CheckCircle2 } from 'lucide-react';
 
 interface ExecutedChoreRow {
@@ -99,6 +100,11 @@ export const ExecutedChoresHistory: React.FC<ExecutedChoresHistoryProps> = ({
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
               Oficios Ejecutados
             </h3>
+			<FieldHelp
+              title="Oficios Ejecutados"
+              description="Historial de tareas o compromisos del hogar ya marcados como realizados dentro del rango de fechas seleccionado, con responsable y costo estimado."
+              example="Ej: filtra desde el día 1 del mes para ver lo ejecutado este mes o el mes pasado."
+            />
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Consulta entre fechas de tareas realizadas
             </p>
@@ -111,21 +117,43 @@ export const ExecutedChoresHistory: React.FC<ExecutedChoresHistoryProps> = ({
 
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-            Desde
-          </label>
+          <div className="flex items-center gap-1 mb-1">
+            <label
+              htmlFor="hw-history-from"
+              className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+            >
+              Desde
+            </label>
+            <FieldHelp
+              title="Fecha inicial (Desde)"
+              description="Primer día del rango de fechas a consultar en el historial de oficios ejecutados."
+              example="Ej: 2026-12-01 para consultar desde el inicio del mes."
+            />
+          </div>
           <input
+            id="hw-history-from"
             type="date"
-            value={fromDate}
+            value={fromDate}	
             onChange={(e) => setFromDate(e.target.value)}
             className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
           />
         </div>
         <div>
-          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-            Hasta
-          </label>
+          <div className="flex items-center gap-1 mb-1">
+            <label
+              htmlFor="hw-history-to"
+              className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+            >
+              Hasta
+            </label>
+            <FieldHelp
+              title="Fecha final (Hasta)"
+              description="Último día del rango de fechas a consultar en el historial de oficios ejecutados."
+              example="Ej: la fecha de hoy o el último día del mes que quieres revisar."
+            />
+          </div>
           <input
+            id="hw-history-to"
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}

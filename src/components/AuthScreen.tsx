@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { FieldHelp } from './FieldHelp';
 import {
   Home,
   Mail,
@@ -198,12 +199,23 @@ export const AuthScreen: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Nombre de tu hogar
-                </label>
+                <div className="flex items-center gap-1 mb-1.5">
+                  <label
+                    htmlFor="hw-auth-household"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Nombre de tu hogar
+                  </label>
+                  <FieldHelp
+                    title="Nombre de tu hogar"
+                    description="Identifica este espacio familiar o de administración para separar sus datos, presupuesto, despensa y oficios."
+                    example="Ej: Casa Medellín, Apto 402 o Finca El Reposo."
+                  />
+                </div>
                 <div className="relative">
                   <Home className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="hw-auth-household"
                     type="text"
                     value={householdName}
                     onChange={(e) => setHouseholdName(e.target.value)}
@@ -215,12 +227,23 @@ export const AuthScreen: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Correo electrónico
-              </label>
+              <div className="flex items-center gap-1 mb-1.5">
+                <label
+                  htmlFor="hw-auth-email"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Correo electrónico
+                </label>
+                <FieldHelp
+                  title="Correo electrónico"
+                  description="Dirección de correo con la que entras a tu cuenta o recibes la confirmación de registro para sincronizar tu hogar en todos tus dispositivos."
+                  example="Ej: tu.nombre@correo.com."
+                />
+              </div>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  id="hw-auth-email"
                   type="email"
                   required
                   value={email}
@@ -232,12 +255,23 @@ export const AuthScreen: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Contraseña
-              </label>
+              <div className="flex items-center gap-1 mb-1.5">
+                <label
+                  htmlFor="hw-auth-password"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Contraseña
+                </label>
+                <FieldHelp
+                  title="Contraseña de acceso"
+                  description="Clave personal de al menos 6 caracteres para proteger el acceso a tu cuenta y los registros del hogar."
+                  example="Ej: usa una clave segura de 6 o más caracteres."
+                />
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  id="hw-auth-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
